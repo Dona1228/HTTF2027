@@ -427,8 +427,8 @@ int main() {
     State state(initial_board);
     state = one(state);
     state = row(state);  // 行ごとに、可能なかぎり列間のswapをおこなう
-    // state = beam_search(state);
-    // state = row(state);
+    state = beam_search(state);
+    state = row(state);
 
     state.print_actions();
 
