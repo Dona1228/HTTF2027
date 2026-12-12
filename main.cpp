@@ -171,21 +171,19 @@ class State {
         if (a2.y == -1) {
             // ロボットを移動させる
             int dist = a1.x - robot[a1.y];
-            if (dist < 0) {
-                for (int i = 0; i < dist; i++) {
-                    actions.emplace_back(time, robot[a1.y], a1.y, 'U', 0, 0, 0);
-                    time++;
-                    robot[a1.y]--;
-                    dist--;
-                }
-            } else if (dist > 0) {
-                for (int i = 0; i < dist; i++) {
-                    actions.emplace_back(time, robot[a1.y], a1.y, 'D', 0, 0, 0);
-                    time++;
-                    robot[a1.y]++;
-                    dist--;
-                }
+            while (dist < 0) {
+                actions.emplace_back(time, robot[a1.y], a1.y, 'U', 0, 0, 0);
+                time++;
+                robot[a1.y]--;
+                dist++;
             }
+            while (dist > 0) {
+                actions.emplace_back(time, robot[a1.y], a1.y, 'D', 0, 0, 0);
+                time++;
+                robot[a1.y]++;
+                dist--;
+            }
+            assert(dist == 0);
 
             // 搬送する
             swap(board[robot[a1.y]][a1.y], board[target_x][target_y]);
@@ -200,37 +198,34 @@ class State {
             int dist2 = a2.x - robot[a2.y];
             int time1 = time;
             int time2 = time;
-            if (dist1 < 0) {
-                for (int i = 0; i < dist1; i++) {
-                    actions.emplace_back(time1, robot[a1.y], a1.y, 'U', 0, 0, 0);
-                    time1++;
-                    robot[a1.y]--;
-                    dist1--;
-                }
-            } else if (dist1 > 0) {
-                for (int i = 0; i < dist1; i++) {
-                    actions.emplace_back(time1, robot[a1.y], a1.y, 'D', 0, 0, 0);
-                    time1++;
-                    robot[a1.y]++;
-                    dist1--;
-                }
+            while (dist1 < 0) {
+                actions.emplace_back(time1, robot[a1.y], a1.y, 'U', 0, 0, 0);
+                time1++;
+                robot[a1.y]--;
+                dist1++;
             }
-            if (dist2 < 0) {
-                for (int i = 0; i < dist2; i++) {
-                    actions.emplace_back(time2, robot[a2.y], a2.y, 'U', 0, 0, 0);
-                    time2++;
-                    robot[a2.y]--;
-                    dist2--;
-                }
-            } else if (dist2 > 0) {
-                for (int i = 0; i < dist2; i++) {
-                    actions.emplace_back(time2, robot[a2.y], a2.y, 'D', 0, 0, 0);
-                    time2++;
-                    robot[a2.y]++;
-                    dist2--;
-                }
+            while (dist1 > 0) {
+                actions.emplace_back(time1, robot[a1.y], a1.y, 'D', 0, 0, 0);
+                time1++;
+                robot[a1.y]++;
+                dist1--;
+            }
+            while (dist2 < 0) {
+                actions.emplace_back(time2, robot[a2.y], a2.y, 'U', 0, 0, 0);
+                time2++;
+                robot[a2.y]--;
+                dist2++;
+            }
+            while (dist2 > 0) {
+                actions.emplace_back(time2, robot[a2.y], a2.y, 'D', 0, 0, 0);
+                time2++;
+                robot[a2.y]++;
+                dist2--;
             }
             time = max(time1, time2);
+
+            assert(dist1 == 0);
+            assert(dist2 == 0);
 
             // 搬送する
             swap(board[robot[a1.y]][a1.y], board[target_x][target_y]);
@@ -238,9 +233,9 @@ class State {
             actions.emplace_back(time, robot[a2.y], a2.y, 'S', a2.ud, a2.lr, a2.power);
             time += a1.power;
             if (prev1 == a1.y) goaled--;
-            if (prev2 == a1.y) goaled--;
+            if (prev2 == a2.y) goaled--;
             if (board[robot[a1.y]][a1.y] == a1.y) goaled++;
-            if (board[robot[a1.y]][a2.y] == a2.y) goaled++;
+            if (board[robot[a2.y]][a2.y] == a2.y) goaled++;
         }
 
         calc_score();
