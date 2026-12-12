@@ -56,6 +56,9 @@ class State {
     array<array<int, q>, N> pos;  // 各配送先への荷物の位置。pos[i][j]は配送先がiの荷物のうちj番目のものの座標
     array<array<pair<int, int>, q>, N> destination;  // 各列にある荷物の配送先と行。destination[i][j]は列iにあるj番目の荷物の配送先
     
+    int curr_row;
+    int curr_col;
+
     int goaled;  // 配送先と同じ列に到着済みの荷物の数
     int time;  // 現在時刻
     int evaluation_score;  // 評価スコア
@@ -97,6 +100,9 @@ class State {
 
         for (auto& d : destination) ranges::sort(d);
 
+        curr_row = 0;
+        curr_col = 0;
+
         goaled = 0;
         for (int i = 0; i < M; i++) {
             for (int j = 0; j < N; j++) {
@@ -123,6 +129,7 @@ class State {
         }
     }
 
+    // ここがボトルネック
     vector<SwapAction> legal_actions() const {
         vector<SwapAction> legal_actions;  // ロボットの移動は入れていない
 
@@ -300,10 +307,58 @@ State beam_search(const auto& initial_board) {
     return best_state;
 }
 
+State row(const auto& initial_board) {
+    State state(initial_board);
+
+    while (true) {
+        if (state.curr_col == N) {
+            state.curr_row++;
+            state.curr_col = 0;
+            if (state.curr_row == M) {
+                break;
+            }
+            continue;
+        }
+
+        int target = state.board[state.curr_row][state.curr_col];
+        int target_target = state.board[state.curr_row][target];
+
+        // 自身が空きマスの場合
+        if (target == -1) {
+            state.curr_col++;
+            continue;
+        }
+        // 配送先がすでに完成している場合
+        if (target_target == target) {
+            state.curr_col++;
+            continue;
+        }
+
+        // 配送先が空きマスの場合
+        if (target_target == -1) {
+            SwapAction swap_action;
+            swap_action.a1 = {-1, state.curr_row, state.curr_col, 'S', 0, (target - state.curr_col) / abs(target - state.curr_col), abs(target - state.curr_col)};
+            swap_action.a2 = {-1, -1, -1, 'S', 0, 0, 0};
+            state.advance(swap_action);
+        }
+
+        // それ以外
+        else {
+            SwapAction swap_action;
+            swap_action.a1 = {-1, state.curr_row, state.curr_col, 'S', 0, (target - state.curr_col) / abs(target - state.curr_col), abs(target - state.curr_col)};
+            swap_action.a2 = {-1, state.curr_row, target, 'S', 0, -(target - state.curr_col) / abs(target - state.curr_col), abs(target - state.curr_col)};
+            state.advance(swap_action);
+        }
+    }
+
+    return state;
+}
+
 int main() {
     array<array<int, M>, N> initial_board = read_input();  // 初期状態の盤面
 
-    State state = beam_search(initial_board);
+    // State state = beam_search(initial_board);
+    State state = row(initial_board);
 
     state.print_actions();
 
