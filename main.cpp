@@ -136,6 +136,7 @@ class State {
         for (int i = 0; i < M; i++) {
             for (int j = 0; j < N; j++) {
                 if (board[i][j] == -1) continue;
+                if (board[i][j] == j) continue;
 
                 for (int ud = 0; ud <= 1; ud++) {
                     for (int lr = -1; lr <= 1; lr++) {
@@ -269,13 +270,11 @@ auto read_input() {
     return initial_board;
 }
 
-State beam_search(const auto& initial_board) {
+State beam_search(State& state) {
     static constexpr int beam_width = 1;
 
-    State best_state(initial_board);
-
     vector<State> curr_beam;
-    curr_beam.emplace_back(best_state);
+    curr_beam.emplace_back(state);
 
     for (int t = 0;; t++) {
         vector<State> next_beam;
@@ -293,9 +292,9 @@ State beam_search(const auto& initial_board) {
         next_beam.resize(min(beam_width, static_cast<int>(ssize(next_beam))));
 
         curr_beam = next_beam;
-        best_state = curr_beam[0];
+        state = curr_beam[0];
 
-        if (best_state.is_done()) {
+        if (state.is_done()) {
             break;
         }
 
@@ -304,12 +303,10 @@ State beam_search(const auto& initial_board) {
         }
     }
 
-    return best_state;
+    return state;
 }
 
-State row(const auto& initial_board) {
-    State state(initial_board);
-
+State row(State& state) {
     while (true) {
         if (state.curr_col == N) {
             state.curr_row++;
@@ -357,8 +354,10 @@ State row(const auto& initial_board) {
 int main() {
     array<array<int, M>, N> initial_board = read_input();  // 初期状態の盤面
 
-    // State state = beam_search(initial_board);
-    State state = row(initial_board);
+    State state(initial_board);
+    state = row(state);  // 行ごとに、可能なかぎり列間のswapをおこなう
+    state = beam_search(state);
+
 
     state.print_actions();
 
