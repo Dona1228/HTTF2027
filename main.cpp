@@ -1,6 +1,9 @@
 #include <bits/stdc++.h>
 using namespace std;
 
+constexpr array<int, 4> dx = {-1, -1, 1, 1};
+constexpr array<int, 4> dy = {-1, 1, -1, 1};
+
 constexpr int N = 20;  // 列・配送先の数
 constexpr int M = 20;  // 行の数
 constexpr int q = 19;  // 各配送先の荷物の数
@@ -116,7 +119,7 @@ class State {
     }
 
     bool is_done() const {
-        return goaled == N * q;
+        return goaled == N * q || time >= 100'000;
     }
 
     void calc_score() {
@@ -273,6 +276,7 @@ auto read_input() {
 
 State beam_search(State& state) {
     static constexpr int beam_width = 1;
+    static constexpr double end_time = 1.9;
 
     vector<State> curr_beam;
     curr_beam.emplace_back(state);
@@ -299,7 +303,7 @@ State beam_search(State& state) {
             break;
         }
 
-        if (timer.getTime() > 1.9) {
+        if (timer.getTime() > end_time) {
             break;
         }
     }
@@ -357,13 +361,74 @@ State row(State& state) {
     return state;
 }
 
+State one(State& state) {
+    array<array<int, N+1>, M> count;  // 各行に各数字が何個あるか
+    for (auto& c : count) ranges::fill(c, 0);
+    for (int i = 0; i < M; i++) {
+        for (int j = 0; j < N; j++) {
+            if (state.board[i][j] == -1) count[i][N]++;
+            else count[i][state.board[i][j]]++;
+        }
+    }
+    
+    while (true) {
+        bool changed = false;
+
+        for (int i = 0; i < M; i++) {
+            for (int j = 0; j < N; j++) {
+                const int curr = state.board[i][j];
+                if (curr == -1) continue;
+
+                bool done = false;
+                
+                // 1個以上ある数字なら斜め四方にぶん投げる
+                if (count[i][curr] > 1) {
+                    for (int d = 0; d < 4; d++) {
+                        for (int power = 1; power < N; power++) {
+                            int target_x = i + dx[d] * power;
+                            int target_y = j + dy[d] * power;
+                            if (!is_in_board(target_x, target_y)) break;
+
+                            int target_target = state.board[target_x][target_y];
+                            if (target_target == -1) continue;
+                            if (count[target_x][curr] > 0) continue;
+                            if (count[i][target_target] > 0) continue;
+
+                            count[i][curr]--;
+                            count[target_x][curr]++;
+                            count[target_x][target_target]--;
+                            count[i][target_target]++;
+                            done = true;
+                            changed = true;
+
+                            SwapAction swap_action;
+                            swap_action.a1 = {-1, i, j, 'S', dx[d], dy[d], power};
+                            swap_action.a2 = {-1, target_x, target_y, 'S', -dx[d], -dy[d], power};
+                            state.advance(swap_action);
+
+                            if (done) break;
+                        }
+
+                        if (done) break;
+                    }
+                }
+            }
+        }
+
+        if (!changed) break;
+    }
+
+    return state;
+}
+
 int main() {
     array<array<int, M>, N> initial_board = read_input();  // 初期状態の盤面
 
     State state(initial_board);
+    state = one(state);
     state = row(state);  // 行ごとに、可能なかぎり列間のswapをおこなう
-    state = beam_search(state);
-    state = row(state);
+    // state = beam_search(state);
+    // state = row(state);
 
     state.print_actions();
 
