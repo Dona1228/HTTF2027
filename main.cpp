@@ -4,25 +4,54 @@ using namespace std;
 constexpr int N = 20;  // 列・配送先の数
 constexpr int M = 20;  // 行の数
 constexpr int q = 19;  // 各配送先の荷物の数
+bool is_in_board(const int x, const int y) {
+    return (0 <= x) && (x < M) && (0 <= y) && (y < N);
+}
+
+struct Timer {
+    chrono::system_clock::time_point start;
+
+    Timer() {
+        start = chrono::system_clock::now();
+    }
+
+    void reset() {
+        start = chrono::system_clock::now();
+    }
+
+    double getTime() {
+        auto now = chrono::system_clock::now();
+        return chrono::duration<double>(now - start).count();
+    }
+};
+
+Timer timer;
 
 struct Action {
     int time;  // 時刻
-    int id;  // ロボットの番号
+    int x, y;  // 搬送する荷物の座標
     char type;  // 操作の種類（U：上へ移動、D：下へ移動、S：搬送）
     int ud;  // 上下のベクトル
     int lr;  // 左右のベクトル
     int power;  // 搬送の強さ
 
     void print_action() const {
-        print("{} {} {}", time, id, type);
+        print("{} {} {}", time, y, type);
         if (type == 'S') print(" {} {} {}", ud, lr, power);
         println();
     }
 };
 
+struct SwapAction {
+    Action a1;
+    Action a2;
+};
+
 class State {
   public:
     array<array<int, N>, M> board;  // 現在の盤面
+    array<int, N> robot;  // ロボットの位置
+
     array<int, N> empty;  // 空きマスの座標
     array<array<int, q>, N> pos;  // 各配送先への荷物の位置。pos[i][j]は配送先がiの荷物のうちj番目のものの座標
     array<array<pair<int, int>, q>, N> destination;  // 各列にある荷物の配送先と行。destination[i][j]は列iにあるj番目の荷物の配送先
@@ -35,6 +64,10 @@ class State {
     State() {}
 
     State(const auto& initial_board) {
+        board = initial_board;
+
+        ranges::fill(robot, 0);
+
         int empty_idx = 0;
         for (int i = 0; i < M; i++) {
             for (int j = 0; j < N; j++) {
@@ -64,6 +97,7 @@ class State {
 
         for (auto& d : destination) ranges::sort(d);
 
+        goaled = 0;
         for (int i = 0; i < M; i++) {
             for (int j = 0; j < N; j++) {
                 if (board[i][j] == j) goaled++;
@@ -75,6 +109,10 @@ class State {
         calc_score();
     }
 
+    bool is_done() const {
+        return goaled == N * q;
+    }
+
     void calc_score() {
         evaluation_score = goaled * 1'000'000 - time;
     }
@@ -83,6 +121,129 @@ class State {
         for (const auto& a : actions) {
             a.print_action();
         }
+    }
+
+    vector<SwapAction> legal_actions() const {
+        vector<SwapAction> legal_actions;  // ロボットの移動は入れていない
+
+        for (int i = 0; i < M; i++) {
+            for (int j = 0; j < N; j++) {
+                if (board[i][j] == -1) continue;
+
+                for (int ud = 0; ud <= 1; ud++) {
+                    for (int lr = -1; lr <= 1; lr++) {
+                        if (lr == 0) continue;  // swapできない上下移動は暫定的に禁止する
+
+                        for (int power = 1; power <= N-1; power++) {
+                            int target_x = i + ud * power;
+                            int target_y = j + lr * power;
+                            if (!is_in_board(target_x, target_y)) break;
+
+                            SwapAction swap_action;
+                            swap_action.a1 = {-1, i, j, 'S', ud, lr, power};
+                        
+                            // 搬送先に荷物がある場合は逆方向に搬送する
+                            if (board[target_x][target_y] != -1) {
+                                swap_action.a2 = {-1, target_x, target_y, 'S', -ud, -lr, power};
+                            } else {
+                                swap_action.a2 = {-1, -1, -1, 'S', -ud, -lr, power};
+                            }
+
+                            legal_actions.emplace_back(swap_action);
+                        }
+                    }
+                }
+            }
+        }
+
+        return legal_actions;
+    }
+
+    void advance(const SwapAction& swap_action) {
+        const Action& a1 = swap_action.a1;
+        const Action& a2 = swap_action.a2;
+        const int target_x = a1.x + a1.ud * a1.power;
+        const int target_y = a1.y + a1.lr * a1.power;
+        const int prev1 = board[a1.x][a1.y];
+        const int prev2 = board[target_x][target_y];
+
+        // 搬送先が空きマスの場合
+        if (a2.y == -1) {
+            // ロボットを移動させる
+            int dist = a1.x - robot[a1.y];
+            if (dist < 0) {
+                for (int i = 0; i < dist; i++) {
+                    actions.emplace_back(time, robot[a1.y], a1.y, 'U', 0, 0, 0);
+                    time++;
+                    robot[a1.y]--;
+                    dist--;
+                }
+            } else if (dist > 0) {
+                for (int i = 0; i < dist; i++) {
+                    actions.emplace_back(time, robot[a1.y], a1.y, 'D', 0, 0, 0);
+                    time++;
+                    robot[a1.y]++;
+                    dist--;
+                }
+            }
+
+            // 搬送する
+            swap(board[robot[a1.y]][a1.y], board[target_x][target_y]);
+            actions.emplace_back(time, robot[a1.y], a1.y, 'S', a1.ud, a1.lr, a1.power);
+            time += a1.power;
+            if (prev1 == a1.y) goaled--;
+            if (board[robot[a1.y]][a1.y] == a1.y) goaled++;
+            if (board[target_x][target_y] == target_y) goaled++;
+        } else {
+            // ロボットを移動させる
+            int dist1 = a1.x - robot[a1.y];
+            int dist2 = a2.x - robot[a2.y];
+            int time1 = time;
+            int time2 = time;
+            if (dist1 < 0) {
+                for (int i = 0; i < dist1; i++) {
+                    actions.emplace_back(time1, robot[a1.y], a1.y, 'U', 0, 0, 0);
+                    time1++;
+                    robot[a1.y]--;
+                    dist1--;
+                }
+            } else if (dist1 > 0) {
+                for (int i = 0; i < dist1; i++) {
+                    actions.emplace_back(time1, robot[a1.y], a1.y, 'D', 0, 0, 0);
+                    time1++;
+                    robot[a1.y]++;
+                    dist1--;
+                }
+            }
+            if (dist2 < 0) {
+                for (int i = 0; i < dist2; i++) {
+                    actions.emplace_back(time2, robot[a2.y], a2.y, 'U', 0, 0, 0);
+                    time2++;
+                    robot[a2.y]--;
+                    dist2--;
+                }
+            } else if (dist2 > 0) {
+                for (int i = 0; i < dist2; i++) {
+                    actions.emplace_back(time2, robot[a2.y], a2.y, 'D', 0, 0, 0);
+                    time2++;
+                    robot[a2.y]++;
+                    dist2--;
+                }
+            }
+            time = max(time1, time2);
+
+            // 搬送する
+            swap(board[robot[a1.y]][a1.y], board[target_x][target_y]);
+            actions.emplace_back(time, robot[a1.y], a1.y, 'S', a1.ud, a1.lr, a1.power);
+            actions.emplace_back(time, robot[a2.y], a2.y, 'S', a2.ud, a2.lr, a2.power);
+            time += a1.power;
+            if (prev1 == a1.y) goaled--;
+            if (prev2 == a1.y) goaled--;
+            if (board[robot[a1.y]][a1.y] == a1.y) goaled++;
+            if (board[robot[a1.y]][a2.y] == a2.y) goaled++;
+        }
+
+        calc_score();
     }
 };
 
@@ -107,7 +268,7 @@ auto read_input() {
 }
 
 State beam_search(const auto& initial_board) {
-    static constexpr int beam_width = 5;
+    static constexpr int beam_width = 1;
 
     State best_state(initial_board);
 
@@ -117,7 +278,13 @@ State beam_search(const auto& initial_board) {
     for (int t = 0;; t++) {
         vector<State> next_beam;
         for (const auto& curr_state : curr_beam) {
-            
+            const vector<SwapAction> legal_actions = curr_state.legal_actions();
+
+            for (const SwapAction& swap_action : legal_actions) {
+                State next_state = curr_state;
+                next_state.advance(swap_action);
+                next_beam.emplace_back(next_state);
+            }
         }
 
         ranges::sort(next_beam, greater{});
@@ -125,7 +292,17 @@ State beam_search(const auto& initial_board) {
 
         curr_beam = next_beam;
         best_state = curr_beam[0];
+
+        if (best_state.is_done()) {
+            break;
+        }
+
+        if (timer.getTime() > 1.9) {
+            break;
+        }
     }
+
+    return best_state;
 }
 
 int main() {
