@@ -146,6 +146,7 @@ class State {
                             int target_x = i + ud * power;
                             int target_y = j + lr * power;
                             if (!is_in_board(target_x, target_y)) break;
+                            if (board[target_x][target_y] == target_y) continue;
 
                             SwapAction swap_action;
                             swap_action.a1 = {-1, i, j, 'S', ud, lr, power};
@@ -357,7 +358,6 @@ int main() {
     State state(initial_board);
     state = row(state);  // 行ごとに、可能なかぎり列間のswapをおこなう
     state = beam_search(state);
-
 
     state.print_actions();
 
