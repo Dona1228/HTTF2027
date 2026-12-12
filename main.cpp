@@ -308,6 +308,9 @@ State beam_search(State& state) {
 }
 
 State row(State& state) {
+    state.curr_row = 0;
+    state.curr_col = 0;
+
     while (true) {
         if (state.curr_col == N) {
             state.curr_row++;
@@ -319,13 +322,15 @@ State row(State& state) {
         }
 
         int target = state.board[state.curr_row][state.curr_col];
-        int target_target = state.board[state.curr_row][target];
 
         // 自身が空きマスの場合
         if (target == -1) {
             state.curr_col++;
             continue;
         }
+
+        int target_target = state.board[state.curr_row][target];
+
         // 配送先がすでに完成している場合
         if (target_target == target) {
             state.curr_col++;
@@ -358,6 +363,7 @@ int main() {
     State state(initial_board);
     state = row(state);  // 行ごとに、可能なかぎり列間のswapをおこなう
     state = beam_search(state);
+    state = row(state);
 
     state.print_actions();
 
