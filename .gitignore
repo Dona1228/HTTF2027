@@ -1,0 +1,12 @@
+*.out
+main
+
+.venv/
+.python-version
+
+tools/
+img/
+pahcer/
+pahcer-studio/
+pahcer_config.toml
+pahcer_config.toml.bak
